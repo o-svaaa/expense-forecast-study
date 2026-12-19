@@ -1,6 +1,6 @@
 # Расходы и прогноз
 
-[Открыть приложение](https://o-svaaa.github.io/expense-forecast-study/) · [Интерактивная демонстрация](https://o-svaaa.github.io/expense-forecast-study/demo.html) · [Видео, 90 секунд](demo.mp4)
+[Открыть приложение](https://o-svaaa.github.io/expense-forecast-study/) · [Интерактивная демонстрация](https://o-svaaa.github.io/expense-forecast-study/demo.html)
 
 Приложение сравнивает два способа прогноза расходов на один и два месяца. Оно рассчитывает общую сумму напрямую и складывает прогнозы по категориям. Для запуска без интернета скачайте проект и откройте docs/index.html.
 
