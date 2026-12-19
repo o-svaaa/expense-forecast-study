@@ -1,0 +1,8 @@
+const fs=require('fs')
+const read=n=>fs.readFileSync('work/'+n,'utf8').replace(/\r\n/g,'\n')
+let html=read('app.html')
+for(const [marker,name] of [['/*__MODEL__*/','model.js'],['/*__ENGINE__*/','advanced.js'],['/*__DATA__*/','data.js']])html=html.replace(marker,()=>read(name))
+fs.mkdirSync('docs',{recursive:true})
+fs.writeFileSync('docs/index.html',html)
+const data=Buffer.from(html).toString('base64')
+if(fs.existsSync('work/demo-template.html'))fs.writeFileSync('docs/demo.html',read('demo-template.html').replace('ENCODED',data))

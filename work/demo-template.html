@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Демонстрация • Прогноз расходов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#112c40;color:white;font:16px/1.4 Segoe UI,Arial;height:100dvh;display:flex;flex-direction:column}header{padding:14px 4%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{font-size:20px}#count{color:#8ce4ce;margin-right:12px}p{margin:4px 0;color:#e0ecf4;max-width:740px}button{padding:10px 14px;border:1px solid #6d8b9b;border-radius:8px;color:white;background:transparent;cursor:pointer;font:inherit}#play{background:#96ebce;color:#102e40;min-width:110px}iframe{border:none;width:100%;flex:1;background:white}#bar{height:4px;background:#67e1bb;transition:width .25s}
+</style><header><div><strong id="count"></strong><strong id="title"></strong><p id="note"></p></div><div><button id="back">Назад</button> <button id="play">Пауза</button> <button id="next">Далее</button></div></header><div id="bar"></div><iframe title="Работающее приложение"></iframe>
+<script>
+const frame=document.querySelector('iframe'),get=id=>document.getElementById(id)
+const steps=[
+[0,0,'Учёт расходов','Выбираем дату прошлого месяца и категорию «Продукты». Вводим 850,50 руб.'],
+[0,0,'Предварительная оценка','После добавления покупки видны итог месяца и предварительный прогноз. Для сравнения методов нужны 12 завершённых месяцев.'],
+[3,0,'Сезонные расходы','За три года доступны 36 наблюдений. Программа выбрала прогноз по категориям на январь 2026 года.'],
+[3,1,'Выбор и проверка','На контроле раздельный расчёт был точнее. На тесте меньшую ошибку дал прогноз общей суммы.'],
+[3,2,'Новые месяцы','Сравниваем прогнозы с фактом за июль — декабрь 2025 года. Эти месяцы не использовались для выбора.'],
+[3,3,'Прогноз по статьям','Программа отдельно выбрала метод для каждой статьи. Итог после округления — 48 253,92 руб.'],
+[3,4,'Выбор модели','Сравниваем 14 вариантов по ошибке настройки за 2024 год. Для общей суммы выбрана регрессия.'],
+[3,5,'Простые ориентиры','В таблице приведены также фиксированные правила. MASE позволяет сравнить ряды разного масштаба.'],
+[3,6,'Два месяца вперёд','Для прогноза февраля вместо неизвестного января подставляется его прогноз. На полугодии доступны пять проверок.'],
+[1,0,'Траты почти не меняются','Выбираем другой пример. Сохраняются те же периоды настройки, контроля и теста.'],
+[2,3,'Постепенный рост','На росте расходов программа подобрала для общей суммы метод Хольта. Статьи оцениваются отдельно.'],
+[4,2,'Крупные покупки','Случайные скачки одного полугодия могут не повториться в следующем. Сравниваем факты и оценки.'],
+[5,1,'Рост цен и разовые покупки','При изменениях сразу нескольких статей проверяем, сохранил ли победитель контроля преимущество на тесте.'],
+[3,0,'История за год','При 12 месяцах сравниваем шесть методов. Для проверки на один шаг остаётся три месяца.'],
+[3,0,'История за два года','При 24 месяцах доступны 14 вариантов. Сравните прогноз с расчётом за год и обратите внимание на ошибку.']]
+let pos=0,playing=true,timer
+function schedule(){clearTimeout(timer);get('play').textContent=playing?'Пауза':pos===steps.length-1?'Повторить':'Продолжить';if(playing)timer=setTimeout(()=>show(pos+1),6000)}
+function show(i){
+ pos=Math.max(0,Math.min(i,steps.length-1))
+ const [example,section,title,note]=steps[pos],d=frame.contentDocument,q=id=>d.getElementById(id)
+ get('title').textContent=title;get('note').textContent=note;get('count').textContent=(pos+1)+' / '+steps.length
+ get('bar').style.width=(pos+1)*100/steps.length+'%'
+ 
+ q('demo').selectedIndex=example;q('demo').onchange()
+ if(example===0){
+ frame.contentWindow.resetTutorial()
+ const date=new Date()
+ q('day').value=new Date(Date.UTC(date.getFullYear(),date.getMonth()-1,5)).toISOString().slice(0,10)
+ q('cat').value='Продукты';q('amount').value='850,50';q('note').textContent=''
+ if(pos===1)q('submit').click()
+ }
+ if(pos>=13){q('span').value=pos===13?'12':'24';q('span').onchange()}
+ if(section===6){q('lead').selectedIndex=1;q('lead').onchange()}
+ if(section===4)q('models').open=true
+ if(section===5)q('extra').open=true
+ const list=d.querySelectorAll('#result section')
+ const target=[null,list[0],list[1],list[2],q('models'),q('extra'),list[0]][section]
+ frame.contentWindow.scrollTo(0,target?target.getBoundingClientRect().top+frame.contentWindow.scrollY-12:0)
+ if(pos===steps.length-1)playing=false
+ schedule()
+}
+get('back').onclick=()=>{playing=false;show(pos-1)}
+get('next').onclick=()=>{playing=false;show(pos+1)}
+get('play').onclick=()=>{playing=!playing;if(playing&&pos===steps.length-1)show(0);else schedule()}
+frame.onload=()=>{if(frame.contentDocument.getElementById('demo'))show(0)}
+frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob('ENCODED'),c=>c.charCodeAt(0)))
+</script></html>

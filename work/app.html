@@ -1,0 +1,229 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Расходы • Прогноз</title>
+<style>
+*{box-sizing:border-box}body{max-width:1080px;margin:auto;padding:3%;background:#eef3f6;color:#19344b;font:16px/1.5 Segoe UI,Arial}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1,h2,p{margin:5px 0 12px}h2{font-size:20px}section,details{background:white;border-radius:16px;padding:20px;margin:16px 0;overflow:auto}select,button,textarea{font:inherit;padding:9px;border:1px solid #b5cbd6;border-radius:8px}button{background:#115e61;color:white;cursor:pointer}textarea{width:100%;height:155px;font:14px monospace}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px;border-bottom:1px solid #e3eaee;white-space:nowrap}td:first-child,th:first-child{text-align:left}th{font-size:14px;color:#516779}b{display:block;font-size:26px;color:#006e69}.row>div{flex:1;min-width:190px}summary{cursor:pointer;font-weight:bold}#err{color:#a42424}svg{width:100%;display:block}small{color:#516779}mark{background:#d5f6ea;color:inherit}
+#outlook,.recommend{background:#e1f6ef;color:#11463e;padding:22px;border-radius:16px;border-left:6px solid #00847d;margin:16px 0}
+#preview b,.recommend b{font-size:clamp(30px,5vw,42px);line-height:1.2;margin:5px 0 12px;color:#006658}
+.recommend p{margin:0}.compare .row{align-items:flex-start}.compare .row>div{min-width:min(220px,100%)}.compare small{display:block;font-size:15px}
+#progress{display:block;margin-top:8px}#result th{white-space:normal}#result td:first-child{white-space:normal;min-width:120px}
+header select{max-width:100%}#span{margin:8px 0}</style>
+<header><h1>Расходы и прогноз</h1><select aria-label="Режим работы" id="demo"><option selected>Мои расходы</option></select></header>
+
+<style>
+input,select{font:inherit;border:1px solid #b5cbd6;border-radius:8px;padding:10px;background:white;color:#19344b;max-width:100%}
+[hidden]{display:none!important}label{display:grid;gap:5px;font-weight:600;font-size:15px}
+form{display:flex;flex-wrap:wrap;gap:14px;align-items:end}form label{flex:1;min-width:145px}form input,form select{width:100%;min-width:0;font-weight:400}
+.light{color:#15565b;background:#eef6f5;border:0}#list button{font-size:14px;padding:6px;margin:2px}
+#list{max-height:335px;overflow:auto}#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px;margin-top:18px}
+#stats div{padding:14px;background:#eff8f6;border-radius:12px;overflow-wrap:anywhere}
+#note{color:#08685f;margin:6px 0}#storage{display:block;margin-top:10px}
+#personal section{margin:14px 0}#personal h2{margin-bottom:14px}
+@media(max-width:600px){form label,form button{flex:1 1 100%}header select{width:100%}#list td{white-space:normal}#list td:nth-child(2){min-width:85px}}
+</style>
+<section id="outlook" aria-live="polite" style="border-left:6px solid #00847d;background:#e1f6ef"><div class="row"><h2 id="horizon"></h2><button id="sample">Показать пример</button></div><div id="preview"></div><small id="progress"></small></section>
+<div id="personal">
+<section><h2 id="formTitle">Новый расход</h2>
+<form id="entry">
+<label>Дата<input type="date" id="day" required min="1900-01-01"></label>
+<label>Категория<select id="cat"></select></label>
+<label hidden id="customLabel">Название<input id="custom" maxlength="40" placeholder="Например, спорт"></label>
+<label>Сумма, ₽<input id="amount" inputmode="decimal" required placeholder="0,00" maxlength="12"></label>
+<button id="submit">Добавить расход</button><button type="button" class="light" id="cancel" hidden>Отмена</button>
+</form>
+<div id="note" role="status"></div><small id="storage"></small>
+</section>
+<section><div class="row"><h2>Расходы за месяц</h2><input aria-label="Показать месяц" id="period" type="month"></div>
+<div id="stats"></div><div id="breakdown"></div></section>
+<section><div class="row"><h2>Операции</h2><select id="filter" aria-label="Фильтр по категории"></select></div><div id="list"></div></section>
+
+</div>
+<p id="err"></p><main id="result"></main>
+<script>
+/*__MODEL__*/
+/*__ENGINE__*/
+/*__DATA__*/
+
+const el=id=>document.getElementById(id)
+const f=n=>typeof n==='number'?n.toLocaleString('ru-RU',{maximumFractionDigits:2}):String(n).replaceAll('&','&amp;').replaceAll('<','&lt;')
+function table(head,rows){
+ const line=(r,t)=>'<tr>'+r.map(v=>'<'+t+'>'+f(v)+'</'+t+'>').join('')+'</tr>'
+ return '<table>'+line(head,'th')+rows.map(r=>line(r,'td')).join('')+'</table>'
+}
+const today=new Date()
+const now=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-')
+const current=now.slice(0,7),storeKey='expense-forecast-study:v1'
+const inDemo=window.self!==window.top
+function resetTutorial(){if(inDemo){records=[];clearEntry();renderPersonal()}}
+let records=[],editing=-1,blocked=false
+el('day').max=now
+el('day').value=now
+el('period').value=current
+const storageMessage=()=>inDemo?'Учебный режим. Записи исчезнут после перезагрузки.':'Данные хранятся только в этом браузере. Открывайте тот же файл по тому же пути.'
+el('storage').textContent=storageMessage()
+if(!inDemo)try{
+ const saved=JSON.parse(localStorage.getItem(storeKey)||'[]')
+ if(!Array.isArray(saved)||!saved.every(r=>typeof r.cat==='string'&&Number.isInteger(r.cents)&&/^\d{4}-\d\d-\d\d$/.test(r.day)))throw Error()
+ records=saved
+}catch{blocked=true;el('storage').textContent='Хранилище недоступно. Новые записи останутся только до закрытия страницы.'}
+function save(){
+ if(inDemo||blocked)return
+ try{localStorage.setItem(storeKey,JSON.stringify(records))}
+ catch{el('storage').textContent='Не удалось сохранить изменения. Они доступны только до закрытия страницы.'}
+}
+function choices(id,items,selected){
+ const s=el(id)
+ s.replaceChildren(...items.map(([v,t])=>new Option(t,v)))
+ if(items.some(([v])=>v===selected))s.value=selected
+}
+function cats(selected){
+ const all=[...new Set(['Продукты','Жильё','Транспорт','Связь','Досуг','Здоровье','Одежда','Прочее',...records.map(r=>r.cat)])].map(k=>[k,k])
+ choices('cat',[...all,['','+ Своя категория']],selected)
+ choices('filter',[['','Все категории'],...all],el('filter').value)
+ el('cat').onchange()
+}
+el('cat').onchange=()=>{
+ const custom=!el('cat').value
+ el('customLabel').hidden=!custom
+ el('custom').required=custom
+}
+function clearEntry(){
+ editing=-1
+ el('cancel').hidden=true
+ el('formTitle').textContent='Новый расход'
+ el('submit').textContent='Добавить расход'
+ el('amount').value=el('custom').value=''
+ el('day').value=now
+ cats(el('cat').value||'Продукты')
+}
+function money(n){return (n/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}
+function renderMonth(){
+ const month=el('period').value
+ const items=records.map((r,i)=>({...r,i})).filter(r=>r.day.slice(0,7)===month).sort((a,b)=>b.day.localeCompare(a.day)||b.i-a.i)
+ const groups=new Map()
+ for(const r of items)groups.set(r.cat,(groups.get(r.cat)||0)+r.cents)
+ const total=sum(items.map(r=>r.cents)),parts=[...groups].sort((a,b)=>b[1]-a[1])
+ el('stats').innerHTML='<div>Всего за месяц<b>'+money(total)+'</b></div><div>Операций<b>'+items.length+'</b></div><div>Крупнейшая категория<b>'+f(parts[0]?.[0]||'—')+'</b></div>'
+ el('breakdown').innerHTML=items.length?table(['Категория','Сумма','Доля, %'],parts.map(([k,v])=>[k,money(v),100*v/total])):'<p>За этот месяц пока нет расходов. Добавьте первую покупку в форме выше.</p>'
+ const filtered=items.filter(r=>!el('filter').value||el('filter').value===r.cat)
+ el('list').innerHTML=filtered.length?table(['Дата','Категория','Сумма','Действия'],filtered.map(r=>[r.day.split('-').reverse().join('.'),r.cat,money(r.cents),''])):'<small>Нет операций за выбранный период с этим фильтром.</small>'
+ filtered.forEach((r,j)=>{
+ const cell=el('list').querySelectorAll('tr')[j+1].lastElementChild
+ for(const title of ['Изменить','Удалить']){
+ const b=document.createElement('button');b.textContent=title;b.className='light'
+ b.onclick=()=>{
+ if(title==='Изменить'){
+ editing=r.i;el('day').value=r.day;cats(r.cat);el('amount').value=(r.cents/100).toFixed(2).replace('.',',')
+ el('formTitle').textContent='Изменение расхода';el('submit').textContent='Сохранить';el('cancel').hidden=false
+ el('note').textContent='';el('amount').focus();window.scrollTo(0,0)
+ }else if(confirm('Удалить расход «'+r.cat+'» на '+money(r.cents)+'?')){
+ records.splice(r.i,1);save();clearEntry();renderPersonal();el('note').textContent='Расход удалён.'
+ }
+ }
+ cell.append(b)
+ }
+ })
+}
+function monthName(t,offset=0){
+ return new Date(+t.slice(0,4),+t.slice(-2)-1+offset,1).toLocaleDateString('ru-RU',{month:'long',year:'numeric'})
+}
+const months36=Array.from({length:36},(_,t)=>(2023+Math.floor(t/12))+'-'+String(t%12+1).padStart(2,'0'))
+const monthIndex=t=>Number(t.slice(0,4))*12+Number(t.slice(-2))
+function renderPersonal(){
+ el('result').innerHTML=el('err').textContent=''
+ renderMonth()
+ const closed=records.filter(r=>r.day.slice(0,7)<current)
+ const all=[...new Set(closed.map(r=>r.day.slice(0,7)))].sort()
+ const months=all.slice(-36)
+ while(months.length&&monthIndex(current)-monthIndex(months[0])!==months.length)months.shift()
+ const recent=all.at(-1)
+ el('horizon').textContent='Прогноз на '+monthName(current,1)
+ el('preview').innerHTML=recent?'<b>'+money(sum(closed.filter(r=>r.day.startsWith(recent)).map(r=>r.cents)))+'</b>Предварительная оценка по последнему месяцу с расходами ('+monthName(recent)+').':'Внесите расходы за прошлый месяц или откройте пример.'
+ el('progress').textContent='Завершённых месяцев с записями — '+months.length+' подряд. Для подбора метода нужно 12. Текущий месяц учитывается только в сводке.'
+ if(!recent)return
+ if(months.length<12&&months.length<all.length){
+ el('progress').textContent='Есть пропущенные месяцы. Проверьте записи по '+monthName(current,-1)+' включительно. Пока доступна только предварительная оценка.'
+ return
+ }
+ if(months.length<12)return
+ const active=closed.filter(r=>r.day.slice(0,7)>=months[0]),keys=[...new Set(active.map(r=>r.cat))]
+ const matrix=months.map(()=>keys.map(()=>0))
+ const col=new Map(keys.map((k,i)=>[k,i]))
+ for(const row of active)matrix[monthIndex(row.day.slice(0,7))-monthIndex(months[0])][col.get(row.cat)]+=row.cents
+ show(matrix.map(row=>row.map(x=>x/100)),keys,months,2)
+}
+function graph(arr){
+ const vals=arr.flatMap(p=>[p.y,p.d,p.c]),lo=Math.min(...vals),hi=Math.max(...vals)
+ const line=(k,c)=>'<polyline points="'+arr.map((r,i)=>[12+i*756/(arr.length-1),155-140*(r[k]-lo)/(hi-lo||1)].join(',')).join(' ')+'" fill="none" stroke="'+c+'" stroke-width="3"/>'
+ return '<div class="row"><small>'+f(lo)+' — '+f(hi)+'</small><span><strong style="color:#20394b">Факт</strong>　<strong style="color:#007667">Общая сумма</strong>　<strong style="color:#b54c15">По категориям</strong></span></div><svg viewBox="0 0 780 170">'+line('y','#20394b')+line('d','#007667')+line('c','#c75417')+'</svg>'
+}
+function show(rows,keys,dates,h,source={rows,dates}){
+ const mode=el('demo').selectedIndex,u='₽',unit=x=>money(Math.round(100*x))
+ const r=analyze(rows,h),m=monthName(dates.at(-1),h),test=r.scores,delta=test[1].mae-test[0].mae
+ const picked=r.pick?'по категориям':'по общей сумме'
+ const tie=Math.abs(r.val[0]-r.val[4])<=1e-7
+ const note=tie?'На контроле ошибки равны. Показан прогноз по общей сумме.':'Выбран прогноз '+picked+'. На контроле его средняя ошибка была на '+unit(Math.abs(r.val[0]-r.val[4]))+' меньше.'
+ const outcome=Math.abs(delta)<1e-7?'На тесте ошибки совпали.':'На тесте точнее прогноз '+(delta<0?'по категориям':'по общей сумме')+'. Разница средних ошибок — '+unit(Math.abs(delta))+'.'
+ const format=x=>x===null?'—':x.toLocaleString('ru-RU',{minimumFractionDigits:3,maximumFractionDigits:3})
+ const steps=['Общая сумма','По категориям']
+ const header='Рекомендуемый прогноз на '+m
+ if(!mode){
+ el('horizon').textContent=header
+ el('preview').innerHTML='<b>'+unit(r.next.values[2])+'</b>'+note
+ el('progress').textContent='Завершённых месяцев в расчёте — '+r.n+'. '+(r.n<24?'История короткая, оценка приблизительная. ':'')+' Расчёты и выбор горизонта — под списком операций.'
+ }
+ el('result').innerHTML=`
+ ${mode?'<div class="recommend"><h2>'+header+'</h2><b>'+unit(r.next.values[2])+'</b>'+note+'</div>':''}
+ <section class="compare"><div class="row"><h2>Сравнение прогнозов</h2><select id="lead" aria-label="Горизонт"><option>На месяц вперёд</option><option>На два месяца</option></select></div>
+ <small>${mode?'Учебные данные · ':''}${dates[0]} — ${dates.at(-1)} · ${r.n} мес.</small>
+ 
+ ${mode?'<label>Сколько месяцев учитывать <select id="span">'+[12,24,36].map(n=>'<option '+(r.n===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>':''}
+ <p>${r.n<24?'Короткая история. Сравниваем 6 методов. На контроле всего '+r.control.length+' мес., поэтому оценка предварительная.':'Сравниваем 14 вариантов расчёта.'}</p>
+ <div class="row"><div>Общая сумма<b>${unit(r.next.d)}</b><small>${caption(r.ids[0])}</small></div><div>По категориям<b>${unit(r.next.c)}</b><small>Складываем прогнозы всех категорий</small></div></div>
+ <p>Сравниваем средние ошибки · ${dates[r.mid-1+h]} — ${dates[r.end-1]}. По этому периоду программа выбирает способ.</p>
+ ${table(['Способ','При выборе, '+u,'При проверке, '+u],steps.map((s,i)=>[s,r.val[4*i],test[i].mae]))}
+ <p id="verdict">${outcome}</p><small>Тестовые месяцы не участвовали в выборе. Ошибка — среднее абсолютное отклонение от факта.</small></section>
+ <section><h2>Проверка на новых месяцах · ${u}</h2>${graph(r.test)}
+ ${table(['Месяц','Факт','Общая сумма','По категориям'],r.test.map(t=>[dates[t.target],t.y,t.d,t.c]))}
+ <small>${h===2?'Второй месяц рассчитан с подстановкой прогноза первого. ':'После каждого месяца в историю добавляется факт. Выбор модели остаётся прежним.'}</small></section>
+ <section><h2>Из чего складывается прогноз · ${u}</h2>
+ ${table(['Статья','Метод','Прогноз на '+m],keys.map((k,i)=>[k,caption(r.ids[i+1]),r.next.parts[i]]))}
+ <details id="models"><summary>Методы расчёта для общей суммы</summary><p>Настройка · ${dates[r.start-1+h]} — ${dates[r.mid-1]}. Галочкой отмечен минимум ошибки настройки.</p>
+ ${table(['Метод','Настройка','Тест'],r.active.map(i=>[(r.ids[0]===i?'✓ ':'')+caption(i),r.tuning[0][i],r.raw[i]]))}</details>
+ <details id="extra"><summary>Проверка простых правил и MASE</summary>
+ ${table(['Правило','MAE','RMSE','MASE'],rules.flatMap((name,i)=>r.n<24&&![0,1,2,4,5].includes(i)?[]:[[name,test[i].mae,test[i].rmse,format(test[i].mase)]]))}
+ <p>MASE — отношение ошибки к среднему изменению за первые ${r.end} мес. по модулю. Прочерк означает нулевой масштаб. </p></details>
+ <details id="history"><summary>История за ${r.n} мес.</summary>${table(['Дата','Всего',...keys],rows.map((row,i)=>[dates[i],sum(row),...row]))}</details></section>`
+ el('lead').selectedIndex=h-1
+ el('lead').onchange=()=>show(rows,keys,dates,el('lead').selectedIndex+1,source)
+ if(mode)el('span').onchange=()=>{const n=+el('span').value;show(source.rows.slice(-n),keys,source.dates.slice(-n),h,source)}
+
+}
+el('entry').onsubmit=e=>{
+ e.preventDefault()
+ const cat=el('cat').value||el('custom').value.trim(),day=el('day').value
+ const amount=el('amount').value.trim().replace(',','.')
+ if(!cat||cat.includes(';')){el('note').textContent='Введите название категории без точки с запятой.';return}
+ if(!/^\d{1,9}([.]\d{1,2})?$/.test(amount)||Number(amount)<=0){el('note').textContent='Введите положительную сумму, например 250,50.';return}
+ const record={day,cat,cents:Math.round(Number(amount)*100)},edit=editing>=0
+ if(edit)records[editing]=record
+ else records.push(record)
+ save();clearEntry();cats(cat);el('day').value=day;el('period').value=day.slice(0,7);el('filter').value=''
+ renderPersonal()
+ el('note').textContent=(edit?'Изменено':'Добавлено')+' · '+cat+' · '+money(record.cents)
+}
+el('cancel').onclick=clearEntry
+el('period').onchange=el('filter').onchange=renderMonth
+cats('Продукты')
+const labels=['Траты почти не меняются','Продукты дорожают','Траты зависят от времени года','Редкие дорогие покупки','Рост цен и разовые покупки']
+for(const label of labels)el('demo').add(new Option(label))
+el('sample').onclick=()=>{el('demo').selectedIndex=3;el('demo').onchange()}
+el('demo').onchange=()=>{
+ const i=el('demo').selectedIndex
+ el('personal').hidden=el('outlook').hidden=i!==0
+ if(i===0)return renderPersonal()
+ el('err').textContent=''
+ show(synthetic(i-1,21001),categories,months36,1)
+ window.scrollTo(0,0)
+}
+el('demo').selectedIndex=0
+el('demo').onchange()
+</script></html>
